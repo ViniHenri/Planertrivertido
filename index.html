@@ -160,6 +160,18 @@
         .global-loading { position: fixed; inset: 0; background: rgba(17,24,39,0.85); z-index: 9999; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; }
         .global-loading .gl-spinner { width: 44px; height: 44px; border: 4px solid rgba(22,163,74,0.3); border-top-color: #16a34a; border-radius: 50%; animation: spin 0.8s linear infinite; }
         .global-loading p { color: white; font-weight: 600; font-size: 0.9em; margin: 0; }
+        .login-screen { position: fixed; inset: 0; z-index: 9000; background: var(--bg); display: flex; align-items: center; justify-content: center; padding: 20px; overflow-y: auto; }
+        .login-screen[hidden] { display: none; }
+        .login-card { width: 100%; max-width: 360px; background: var(--card); color: var(--text); border: 1px solid var(--res-border); border-radius: 20px; padding: 28px 24px; }
+        .login-card h1 { font-size: 1.4em; font-weight: 900; color: var(--primary); margin: 0 0 4px; }
+        .login-card p { margin: 0 0 20px; font-size: 0.9em; opacity: 0.75; }
+        .login-card label { display: block; font-size: 0.85em; font-weight: 600; margin: 0 0 6px; text-transform: none; letter-spacing: 0; color: inherit; }
+        .login-card input { width: 100%; box-sizing: border-box; font-size: 16px; padding: 12px; margin-bottom: 16px; border: 1px solid #9ca3af; border-radius: 12px; background: transparent; color: inherit; }
+        .login-card button { width: 100%; padding: 13px; border: 0; border-radius: 12px; background: #15803d; color: #fff; font-weight: 700; cursor: pointer; }
+        .login-card button:disabled { opacity: 0.6; cursor: wait; }
+        .login-card .login-erro { color: #dc2626; opacity: 1; font-weight: 600; margin: 0 0 14px; }
+        .login-card .login-erro:empty { display: none; }
+        :root[data-theme="dark"] .login-card .login-erro { color: #f87171; }
         .toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: #111827; color: white; padding: 12px 20px; border-radius: 12px; font-size: 0.88em; font-weight: 600; z-index: 9998; box-shadow: 0 8px 24px rgba(0,0,0,0.3); animation: toastIn 0.3s ease; pointer-events: none; }
         .toast.success { background: #15803d; }
         .toast.error { background: #dc2626; }
@@ -541,6 +553,18 @@
 </head>
 <body>
 <div class="global-loading" id="global-loading"><div class="gl-spinner"></div><p>Conectando ao banco de dados...</p></div>
+<div class="login-screen" id="login-screen" hidden>
+    <form class="login-card" id="login-form" onsubmit="entrar(event)">
+        <h1>TRIVERTIDO</h1>
+        <p>Entre para ver tarefas, estoque e financeiro.</p>
+        <label for="login-email">E-mail</label>
+        <input type="email" id="login-email" autocomplete="username" required>
+        <label for="login-senha">Senha</label>
+        <input type="password" id="login-senha" autocomplete="current-password" required>
+        <p class="login-erro" id="login-erro" role="alert"></p>
+        <button type="submit" id="login-botao">Entrar</button>
+    </form>
+</div>
 <nav class="top-nav" id="top-nav">
     <div class="top-nav-brand">🧊 TRIVERTIDO</div>
     <div class="top-nav-links">
@@ -555,6 +579,7 @@
         <button onclick="showPage('urgente')" id="topnav-urgente" class="tn-link">Urgente</button>
         <a href="https://trivertido-lab-3d.vercel.app" target="_blank" rel="noopener noreferrer" class="tn-link">Lab 3D ↗</a>
         <button class="tn-link" id="topnav-theme-toggle" onclick="toggleTheme()" title="Alternar modo escuro" style="font-size:1.05em;">🌙</button>
+        <button class="tn-link" onclick="sair()">Sair</button>
     </div>
 </nav>
 <nav class="bottom-nav" id="bottom-nav">
@@ -575,6 +600,7 @@
     <a class="more-sheet-item" href="https://trivertido-lab-3d.vercel.app" target="_blank" rel="noopener noreferrer"><div class="msi-icon">🧊</div><div class="msi-text"><div class="msi-title">Trivertido Lab ↗</div><div class="msi-sub">Gerador de modelos 3D pro cliente</div></div><div class="msi-chevron">›</div></a>
     <div class="more-sheet-caption" style="margin-top:8px;">Aparência</div>
     <div class="more-sheet-item" onclick="toggleTheme()"><div class="msi-icon" id="theme-toggle-icon">🌙</div><div class="msi-text"><div class="msi-title">Modo escuro</div><div class="msi-sub">Muda a aparência do app</div></div><div class="theme-toggle-switch" id="theme-toggle-switch"></div></div>
+    <div class="more-sheet-item" onclick="sair()"><div class="msi-icon">🚪</div><div class="msi-text"><div class="msi-title">Sair</div><div class="msi-sub">Encerra o acesso neste aparelho</div></div></div>
 </div></div>
 <div id="page-home" class="container-app p-8 text-center mt-6">
     <h1 style="font-family:'Inter',sans-serif;" class="text-3xl font-black text-green-600 mb-2">TRIVERTIDO 💚</h1>
@@ -1818,7 +1844,52 @@ function renderFinProjetos(itemsDoMes) {
     }).join('');
 }
 
-init();
+// ===== LOGIN (Supabase Auth). O bloqueio de verdade são as regras do banco (RLS); a tela só pede a senha. =====
+let appIniciado = false;
+function mostrarLogin(erro = '') {
+    hideLoading();
+    document.getElementById('login-erro').innerText = erro;
+    document.getElementById('login-screen').hidden = false;
+}
+async function abrirApp() {
+    if (appIniciado) return;
+    appIniciado = true;
+    document.getElementById('login-screen').hidden = true;
+    await init();
+    // Redesenha a página que já estava aberta (dentro do painel do fatiador ela abre antes do login)
+    const atual = [...document.querySelectorAll('[id^="page-"]')].find(p => !p.classList.contains('hidden'));
+    if (atual) showPage(atual.id.replace('page-', ''));
+}
+async function entrar(event) {
+    event.preventDefault();
+    const botao = document.getElementById('login-botao'), senha = document.getElementById('login-senha');
+    document.getElementById('login-erro').innerText = '';
+    botao.disabled = true; botao.innerText = 'Entrando...';
+    try {
+        const { error } = await sb.auth.signInWithPassword({ email: document.getElementById('login-email').value.trim(), password: senha.value });
+        if (error) throw error;
+        senha.value = '';
+        await abrirApp();
+    } catch(e) {
+        if (appIniciado) showToast('Erro ao abrir os dados. Recarregue a página.', 'error');
+        else mostrarLogin(e.code === 'email_not_confirmed' ? 'Esta conta ainda não foi confirmada no Supabase.' : e.status === 400 ? 'E-mail ou senha incorretos.' : e.status === 429 ? 'Muitas tentativas. Espere um pouco e tente de novo.' : 'Não consegui entrar. Verifique a internet e tente de novo.');
+    }
+    botao.disabled = false; botao.innerText = 'Entrar';
+}
+async function sair() {
+    if (!confirm('Sair do app neste aparelho?')) return;
+    const { error } = await sb.auth.signOut({ scope: 'local' });
+    if (error) showToast('Não consegui sair. Tente de novo.', 'error');
+}
+sb.auth.onAuthStateChange(evento => { if (evento === 'SIGNED_OUT' && appIniciado) location.reload(); });
+async function verificarLogin() {
+    try {
+        const { data, error } = await sb.auth.getSession();
+        if (error) throw error;
+        if (data.session) await abrirApp(); else mostrarLogin();
+    } catch(e) { mostrarLogin('Não consegui verificar o acesso. Entre de novo.'); }
+}
+verificarLogin();
 </script>
 </body>
 </html>
