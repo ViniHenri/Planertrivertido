@@ -1298,7 +1298,7 @@ async function salvarNaBiblioteca() {
     try {
         let foto_url = null, foto_path = null;
         if (file) {
-            const path = `${Date.now()}_${file.name}`;
+            const path = `${Date.now()}_${file.name.normalize('NFD').replace(/[^a-zA-Z0-9.]+/g, '')}`; // o Supabase recusa acento e parenteses no nome
             const { error: upErr } = await sb.storage.from(BIBLIOTECA_BUCKET).upload(path, file);
             if (upErr) throw upErr;
             foto_url = sb.storage.from(BIBLIOTECA_BUCKET).getPublicUrl(path).data.publicUrl;
